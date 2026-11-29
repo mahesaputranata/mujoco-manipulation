@@ -581,9 +581,9 @@ vision-language-action (VLA) policy.
 - [x] Real hand motion: Quest 3 recording pipeline with automatic quality checks, first take
       replayed against the system, hypothesis 1 tested and rejected
 - [x] Computed-torque control (feedforward form): removes the servo's 0.2 s delay
+- [x] Real arm: SO-101 assembled, servos registered, first forward-kinematics check on the hardware; next: LeRobot teleoperation and data collection
 - [ ] Handover takes (H2) and a "grasp when calm" strategy; operational-space / impedance
       control for contact-rich tasks
-- [ ] Real arm: SO-101 (arrived, being assembled), then LeRobot teleoperation and data collection
 
 ## Acknowledgements
 
