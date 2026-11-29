@@ -36,7 +36,8 @@ import mujoco
 import numpy as np
 
 from controllers import CONTROLLERS
-from demo_reach import METRICS, OUTCOMES, ground_truth, make_stepper, pick_and_place, run_in_viewer, wrap_cube_angle
+from demo_reach import (MAX_SPEED, METRICS, OUTCOMES, TRACK_HZ, ground_truth, make_stepper, pick_and_place, run_in_viewer,
+                        wrap_cube_angle)
 from scene import BOX_POS, CUBE_HALF, CUBE_MASS, SCENE_CAMERA, build_model, cube_yaw, place_cube
 
 ROOT = Path(__file__).parent
@@ -79,6 +80,8 @@ def sample_trial(i, args, repeat=0):
         # pattern's direction and phase are the same for trial i at every speed.
         trial.update(motion=args.motion, speed_cm_s=args.speed,
                      motion_seed=int(np.random.default_rng([args.seed, i, 2000]).integers(2**31)))
+        if args.recording:
+            trial["recording"] = str(args.recording)
     return trial
 
 
@@ -192,7 +195,8 @@ def setup_trial(trial, args):
     hooks = []
     if "motion" in trial:
         from hand_motion import HandMotion
-        hooks.append(HandMotion(model, data, trial["motion"], trial["speed_cm_s"], trial["motion_seed"]))
+        hooks.append(HandMotion(model, data, trial["motion"], trial["speed_cm_s"], trial["motion_seed"],
+                                trial.get("recording")))
     rng = np.random.default_rng(trial["noise_seed"])
     believed = f_belief = None
     if args.perception == "camera":
@@ -211,7 +215,7 @@ def setup_trial(trial, args):
                              look_again=args.look_again and not baseline,
                              track=args.track and not baseline,
                              predict_lead=0.0 if baseline else args.predict,
-                             predict_v2=args.predict_v2)
+                             predict_v2=args.predict_v2, track_hz=args.track_hz, gate_speed=args.gate_speed)
 
 
 def controller_for(trial, args):
@@ -285,12 +289,18 @@ def default_tag(args):
         parts.append("randphys")
     if args.motion:
         parts.append(f"{args.motion}{args.speed:g}cms")
+        if args.recording:
+            parts.append(Path(args.recording).stem)
     if args.look_again:
         parts.append("lookagain")
     if args.track:
         parts.append("track")
     if args.predict:
         parts.append(f"predict{args.predict:g}" + ("v2" if args.predict_v2 else ""))
+    if args.track and args.track_hz != TRACK_HZ:
+        parts.append(f"{args.track_hz:g}hz")
+    if args.track and args.gate_speed != MAX_SPEED:
+        parts.append(f"gate{args.gate_speed:g}")
     if args.perception == "camera":
         parts.append("camera")
         if args.calibration != "ideal":
@@ -428,11 +438,15 @@ def add_scenario_args(parser):
                         help="track the cube during the descent and the grasp (visual servoing, Option B)")
     parser.add_argument("--predict", type=float, default=0.0, metavar="LEAD",
                         help="with --track: predict the cube's motion and aim LEAD seconds ahead (Option C1)")
+    parser.add_argument("--track-hz", type=float, default=TRACK_HZ, help="with --track: camera frames per second")
+    parser.add_argument("--gate-speed", type=float, default=MAX_SPEED,
+                        help="with --track: reject a frame whose cube moved faster than this (m/s) as a glitch")
     parser.add_argument("--predict-v2", action="store_true",
                         help="with --predict: height-dependent frame trust and a speed dead-band (C1 v2)")
-    parser.add_argument("--motion", choices=["static", "circle", "sway", "jitter"],
+    parser.add_argument("--motion", choices=["static", "circle", "sway", "jitter", "recorded"],
                         help="dynamic target: a hand holds the cube and moves it (hand_motion.py)")
     parser.add_argument("--speed", type=float, default=0.0, help="hand speed in cm/s (with --motion)")
+    parser.add_argument("--recording", help="with --motion recorded: a Quest take (CSV from quest_server.py)")
     parser.add_argument("--controller", choices=CONTROLLERS,
                         help="arm controller for the improved planner (default pd_gravity; --baseline always uses pd)")
     parser.add_argument("--no-arrive", action="store_true",
@@ -457,6 +471,8 @@ def build_parser():
 def main():
     parser = build_parser()
     args = parser.parse_args()
+    if (args.motion == "recorded") != bool(args.recording):
+        parser.error("--motion recorded needs --recording, and --recording needs --motion recorded")
 
     if args.replay is not None:
         trial = sample_trial(args.replay, args, args.repeat)

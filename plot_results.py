@@ -300,6 +300,66 @@ def plot_prediction(rows, motions, path):
     plt.close(fig)
 
 
+QUEST_STYLE = {("recorded", "track"): ("#8a8984", "-", "real hand, tracks only"),
+               ("recorded", "predict"): ("#eb6834", "-", "real hand, predicts 0.2 s ahead"),
+               ("jitter", "predict"): ("#1baf7a", "--", "synthetic jitter, predicts 0.2 s ahead")}
+H1_LABELS = {"predict": "as built\n0.2 s lead, 20 Hz", "h1_lead0.1_20hz": "0.1 s lead\n20 Hz",
+             "h1_lead0.2_60hz": "0.2 s lead\n60 Hz", "h1_lead0.1_60hz": "0.1 s lead\n60 Hz",
+             "h1_lead0.1_60hz_gate1.5": "0.1 s, 60 Hz\nwider gate",
+             "oracle_predict": "perfect\nperception"}
+
+
+def plot_quest(rows, path, real_speed, h1_variants, h1_speeds):
+    """Left: success against hand speed, real (Quest 3) vs synthetic motion. Right: hypothesis 1."""
+    fig, (ax, ax_h1) = plt.subplots(1, 2, figsize=(12.5, 4.6), gridspec_kw=dict(width_ratios=[1, 1.15]))
+    fig.patch.set_facecolor(SURFACE)
+    fig.suptitle("A recorded real hand (Quest 3) moves the cube", color=INK, fontsize=12, x=0.01, ha="left")
+    for a in (ax, ax_h1):
+        _style_axes(a)
+    for (motion, variant), (color, ls, label) in QUEST_STYLE.items():
+        pts = sorted((r for r in rows if r["motion"] == motion and r["variant"] == variant), key=lambda r: r["speed_cm_s"])
+        if not pts:
+            continue
+        x = [r["speed_cm_s"] for r in pts]
+        ax.plot(x, [100 * r["success"] for r in pts], color=color, ls=ls, lw=2, marker="o", ms=4, label=label, zorder=3)
+        ax.fill_between(x, [100 * r["ci_lo"] for r in pts], [100 * r["ci_hi"] for r in pts], color=color, alpha=0.1, lw=0)
+    ax.axvline(real_speed, color=INK_2, lw=1, ls=":")
+    ax.text(real_speed, 103, "my hand,\nreal speed", color=INK_2, fontsize=8, ha="right", va="bottom")
+    ax.set_xscale("log")
+    speeds = sorted({r["speed_cm_s"] for r in rows})
+    ax.set_xticks(speeds, [f"{v:g}" for v in speeds])
+    ax.minorticks_off()
+    ax.set_ylim(0, 112)
+    ax.set_xlabel("hand speed, rms (cm/s)", color=INK_2)
+    ax.set_ylabel("success (%)", color=INK_2)
+    leg = ax.legend(frameon=False, fontsize=8.5, loc="lower left")
+    for text in leg.get_texts():
+        text.set_color(INK)
+
+    variants = ["predict", *h1_variants]
+    width = 0.8 / len(h1_speeds)
+    colors = ["#2a78d6", "#eb6834"]
+    for j, v in enumerate(h1_speeds):
+        for i, variant in enumerate(variants):
+            r = next((r for r in rows if r["motion"] == "recorded" and r["variant"] == variant
+                      and r["speed_cm_s"] == v), None)
+            if r is None:
+                continue
+            xi = i + (j - (len(h1_speeds) - 1) / 2) * width
+            ax_h1.bar(xi, 100 * r["success"], width * 0.9, color=colors[j], label=f"{v:g} cm/s" if i == 0 else None,
+                      zorder=3)
+            ax_h1.errorbar(xi, 100 * r["success"], yerr=[[100 * (r["success"] - r["ci_lo"])], [100 * (r["ci_hi"] - r["success"])]],
+                           color=INK_2, lw=1, capsize=2, zorder=4)
+    ax_h1.set_xticks(range(len(variants)), [H1_LABELS.get(v, v) for v in variants], fontsize=8)
+    ax_h1.set_ylim(0, 118)
+    ax_h1.set_title("Hypothesis 1: react sooner? (real hand, 30 trials per bar)", color=INK, fontsize=10, loc="left")
+    leg = ax_h1.legend(frameon=False, fontsize=8.5, loc="upper left", ncol=2)
+    for text in leg.get_texts():
+        text.set_color(INK)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150, facecolor=SURFACE)
+    plt.close(fig)
+
 if __name__ == "__main__":
     csv_path = Path(sys.argv[1])
     with open(csv_path) as f:

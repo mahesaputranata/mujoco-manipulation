@@ -1,0 +1,75 @@
+{
+  "good": false,
+  "problems": [
+    "the wrist was tracked in only 8% of frames (need 95%): keep your hand in front of the headset",
+    "tracking dropped for 224.1 s at 13 s: your hand probably left the headset's view",
+    "5 tracking jump(s) over 3 cm, first at 237 s: probably the object hid your fingers; hold it so the back of the hand faces the headset",
+    "the hand rose or sank 50 cm at 7 s: keep the object sliding on the desk",
+    "the object went 48 cm from where it started (max 12): stay within the taped area",
+    "doesn't look like a 'smooth' take: needs at most 1 stop, found 7 stops"
+  ],
+  "metrics": {
+    "duration_s": 242.95080899999994,
+    "frames": 21813,
+    "frame_hz": 89.77949112324218,
+    "coverage": 0.07770595516435154,
+    "longest_dropout_s": 224.12281300000006,
+    "jumps": 5,
+    "height_dev_cm": 50.32733974447432,
+    "max_radius_cm": 47.665800916590165,
+    "rms_speed_cm_s": 6.937018832609704,
+    "peak_speed_cm_s": 142.3910411426118,
+    "accel_p95": 0.031824756816026055,
+    "accel_peak": 13.263575904294449,
+    "above_sim_accel": 0.023007902535396772,
+    "pauses": 7,
+    "turns": 9,
+    "approaches": 2
+  },
+  "take": 9,
+  "kind": "smooth",
+  "file": "take_009_smooth.csv",
+  "summary": "Redo: the wrist was tracked in only 8% of frames (need 95%): keep your hand in front of the headset. (5 more problem(s) in the report.) Peak speed 142 cm/s, acceleration p95 0.03 m/s^2 (the simulation was built for 0.5 m/s^2).",
+  "recorded_at": "2026-11-28 10:22:05",
+  "calibration": {
+    "points": [
+      [
+        -0.18831610679626465,
+        1.3303272183984518,
+        -0.07138992846012115
+      ],
+      [
+        0.27222317457199097,
+        1.326447505503893,
+        0.027751803398132324
+      ],
+      [
+        0.22085356712341309,
+        1.3503586687147617,
+        0.31259673833847046
+      ]
+    ],
+    "origin": [
+      -0.18831610679626465,
+      1.3303272183984518,
+      -0.07138992846012115
+    ],
+    "R": [
+      [
+        0.9775710582138009,
+        0.2090665052840589,
+        0.025416972893326204
+      ],
+      [
+        -0.00823533451616035,
+        -0.08264609783405932,
+        0.9965449321421538
+      ],
+      [
+        0.21044477994988722,
+        -0.9744028011459703,
+        -0.07907070070974385
+      ]
+    ]
+  }
+}

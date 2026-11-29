@@ -14,7 +14,7 @@ def hand_at(motion, speed, seed=3):
     return model, data, HandMotion(model, data, motion, speed, seed)
 
 
-@pytest.mark.parametrize("motion", [m for m in MOTIONS if m != "static"])
+@pytest.mark.parametrize("motion", [m for m in MOTIONS if m not in ("static", "recorded")])
 @pytest.mark.parametrize("speed", [1.0, 10.0])
 def test_motion_has_the_requested_speed(motion, speed):
     _, _, hand = hand_at(motion, speed)
@@ -122,3 +122,61 @@ def test_tracking_recovers_instead_of_cascading(trial):
     """
     row = run(trial, "--motion", "circle", "--speed", "10", "--perception", "camera", "--track")
     assert row["outcome"] == "OK"
+
+
+# ---- recorded hand motion (a Quest 3 take played back)
+
+def write_take(path, fn, duration=30.0, hz=90):
+    """A take file as quest_server.py writes it (only the columns playback reads)."""
+    t = np.arange(0, duration, 1 / hz)
+    with open(path, "w") as f:
+        f.write("t,tracked,desk_x,desk_y,desk_z\n")
+        for k, s in enumerate(t):
+            x, y = fn(s)
+            tracked = k % 50 != 7  # a few untracked frames, as in real takes
+            f.write(f"{100 + s:.6f},{int(tracked)},{x if tracked else ''},{y if tracked else ''},0.05\n")
+    return path
+
+
+def recorded_hand(tmp_path, speed, fn=lambda s: 0.05 * np.array([np.cos(1.6 * s) - 1, np.sin(1.6 * s)]), seed=3):
+    take = write_take(tmp_path / "take.csv", fn)
+    model, data = build_model(with_hand=True)
+    place_cube(model, data, (0.45, 0.20), 0.3)
+    return HandMotion(model, data, "recorded", speed, seed, take)
+
+
+@pytest.mark.parametrize("speed", [2.0, 20.0])
+def test_recorded_motion_is_played_at_the_requested_speed(tmp_path, speed):
+    hand = recorded_hand(tmp_path, speed)  # the take itself: 8 cm/s around a 5 cm circle
+    period = 2 * hand.rec_t[-1] / hand.time_scale  # forwards and back once
+    t = np.arange(0, period, 0.002)
+    p = np.array([hand.offset(x) for x in t])
+    steps = np.linalg.norm(np.diff(p, axis=0), axis=1)
+    assert np.allclose(p[0], 0)
+    assert 100 * np.sqrt(np.mean((steps / 0.002) ** 2)) == pytest.approx(speed, rel=0.03)
+    assert steps.max() < 2 * speed / 100 * 0.002  # no jump where the take turns around
+    assert hand.time_scale == pytest.approx(speed / 8.0, rel=0.03)
+
+
+def test_recorded_desk_x_points_towards_the_robot(tmp_path):
+    hand = recorded_hand(tmp_path, 5.0, fn=lambda s: np.array([0.003 * s, 0.0]), seed=0)
+    hand.rec_t0 = 0.0  # from the take's start, which only moves along desk +x
+    hand.rec_origin = hand.recorded_at(0.0)
+    d = hand.offset(1.0)
+    towards_base = -np.array([0.45, 0.20]) / np.hypot(0.45, 0.20)
+    assert d @ towards_base / np.linalg.norm(d) == pytest.approx(1.0, abs=1e-6)
+
+
+def test_recorded_needs_a_recording_and_only_it_takes_one(tmp_path):
+    model, data = build_model(with_hand=True)
+    with pytest.raises(ValueError):
+        HandMotion(model, data, "recorded", 5.0, 0)
+    with pytest.raises(ValueError):
+        HandMotion(model, data, "circle", 5.0, 0, write_take(tmp_path / "t.csv", lambda s: (0, 0)))
+
+
+def test_a_trial_with_a_recorded_hand_runs(tmp_path):
+    take = write_take(tmp_path / "take.csv", lambda s: 0.03 * np.array([np.sin(0.5 * s), 0.0]))
+    m = run(0, "--perception", "camera", "--motion", "recorded", "--recording", str(take), "--speed", "1",
+            "--track")
+    assert m["outcome"] == "OK"

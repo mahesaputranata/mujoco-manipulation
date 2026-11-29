@@ -1,0 +1,70 @@
+{
+  "good": false,
+  "problems": [
+    "the object went 17 cm from where it started (max 12): stay within the taped area"
+  ],
+  "metrics": {
+    "duration_s": 32.20258699999988,
+    "frames": 2898,
+    "frame_hz": 89.96171642980146,
+    "coverage": 1.0,
+    "longest_dropout_s": 0.020877000000041335,
+    "jumps": 0,
+    "height_dev_cm": 1.8611340049992133,
+    "max_radius_cm": 16.597625057402652,
+    "rms_speed_cm_s": 42.066110672453014,
+    "peak_speed_cm_s": 61.618732053988346,
+    "accel_p95": 4.8074223370617775,
+    "accel_peak": 5.450413891215356,
+    "above_sim_accel": 0.9931698230363242,
+    "pauses": 0,
+    "turns": 61,
+    "approaches": 0
+  },
+  "take": 12,
+  "kind": "smooth",
+  "file": "take_012_smooth.csv",
+  "summary": "Redo: the object went 17 cm from where it started (max 12): stay within the taped area. Peak speed 62 cm/s, acceleration p95 4.81 m/s^2 (the simulation was built for 0.5 m/s^2).",
+  "recorded_at": "2026-11-28 10:24:27",
+  "calibration": {
+    "points": [
+      [
+        -0.18831610679626465,
+        1.3303272183984518,
+        -0.07138992846012115
+      ],
+      [
+        0.27222317457199097,
+        1.326447505503893,
+        0.027751803398132324
+      ],
+      [
+        0.22085356712341309,
+        1.3503586687147617,
+        0.31259673833847046
+      ]
+    ],
+    "origin": [
+      -0.18831610679626465,
+      1.3303272183984518,
+      -0.07138992846012115
+    ],
+    "R": [
+      [
+        0.9775710582138009,
+        0.2090665052840589,
+        0.025416972893326204
+      ],
+      [
+        -0.00823533451616035,
+        -0.08264609783405932,
+        0.9965449321421538
+      ],
+      [
+        0.21044477994988722,
+        -0.9744028011459703,
+        -0.07907070070974385
+      ]
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "good": false,
+  "problems": [
+    "3 tracking jump(s) over 3 cm, first at 24 s: probably the object hid your fingers; hold it so the back of the hand faces the headset",
+    "the hand rose or sank 4 cm at 24 s: keep the object sliding on the desk",
+    "the object went 14 cm from where it started (max 12): stay within the taped area",
+    "doesn't look like a 'smooth' take: needs at most 1 stop, found 5 stops"
+  ],
+  "metrics": {
+    "duration_s": 32.48057499999993,
+    "frames": 2924,
+    "frame_hz": 89.99224921356861,
+    "coverage": 1.0,
+    "longest_dropout_s": 0.015671999999995023,
+    "jumps": 3,
+    "height_dev_cm": 4.138709768677017,
+    "max_radius_cm": 14.128169873831492,
+    "rms_speed_cm_s": 33.776216441050266,
+    "peak_speed_cm_s": 62.829297453732046,
+    "accel_p95": 4.724085997872913,
+    "accel_peak": 5.73994221341589,
+    "above_sim_accel": 0.7106802092951677,
+    "pauses": 5,
+    "turns": 43,
+    "approaches": 0
+  },
+  "take": 11,
+  "kind": "smooth",
+  "file": "take_011_smooth.csv",
+  "summary": "Redo: 3 tracking jump(s) over 3 cm, first at 24 s: probably the object hid your fingers; hold it so the back of the hand faces the headset. (3 more problem(s) in the report.) Peak speed 63 cm/s, acceleration p95 4.72 m/s^2 (the simulation was built for 0.5 m/s^2).",
+  "recorded_at": "2026-11-28 10:23:39",
+  "calibration": {
+    "points": [
+      [
+        -0.18831610679626465,
+        1.3303272183984518,
+        -0.07138992846012115
+      ],
+      [
+        0.27222317457199097,
+        1.326447505503893,
+        0.027751803398132324
+      ],
+      [
+        0.22085356712341309,
+        1.3503586687147617,
+        0.31259673833847046
+      ]
+    ],
+    "origin": [
+      -0.18831610679626465,
+      1.3303272183984518,
+      -0.07138992846012115
+    ],
+    "R": [
+      [
+        0.9775710582138009,
+        0.2090665052840589,
+        0.025416972893326204
+      ],
+      [
+        -0.00823533451616035,
+        -0.08264609783405932,
+        0.9965449321421538
+      ],
+      [
+        0.21044477994988722,
+        -0.9744028011459703,
+        -0.07907070070974385
+      ]
+    ]
+  }
+}

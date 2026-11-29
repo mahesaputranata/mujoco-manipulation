@@ -5,3 +5,4 @@ third_party/
 MUJOCO_LOG.TXT
 NOTES.md
 *.log
+recordings/

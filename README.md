@@ -23,6 +23,10 @@ Right: the improved system restarts IK, checks for collisions and completes the 
   exact cube pose. Perception error 0.6 ± 0.4 mm and 0.0 ± 0.5°; 500/500 held-out trials succeed.
 - **It catches a moving cube**: tracking with a Kalman prediction keeps ≥ 95% success with a hand
   moving the cube at up to 10 cm/s (the fastest tested). Looking once, it managed only 0.5 cm/s.
+- **Tested against a real human hand**: my hand motion, recorded with a Quest 3 (a WebXR
+  pipeline with automatic quality checks) and replayed in the simulation. At my natural speed
+  (37 cm/s) success drops to 17%; it isn't the camera (perfect perception: 23%) but the arm's
+  ~0.2 s reaction delay, which sets the next experiments.
 - Continuous grasp measurements predicted *where* the original system would fail before any
   run actually failed.
 
@@ -340,6 +344,78 @@ in advance and checked on separate validation trials, seed 1, not tuned on the r
   cascade: v2's refinements had been compensating for it. With the root cause fixed, the simpler
   v1 is at least as good, and tracking alone improved too (1709 → 1752).
 
+## A real hand: motion recorded with a Quest 3
+
+The synthetic hand motions above are smooth and slow by design. To test against real human
+motion, I recorded my own hand with a **Meta Quest 3** sliding an object on my desk, and played the
+path back in the simulation.
+
+**Recording pipeline** (`quest_server.py`, `quest/`, `hand_recording.py`). A WebXR page in the
+headset's browser reads hand tracking (90 Hz) and streams the wrist position to a Python server on
+the laptop over USB (`adb reverse`; no Unity, no app install). Passthrough shows the real desk.
+The other hand is the button: a pinch starts and stops a take. Three fingertip touches on tape
+marks define the desk frame (origin = where the cube starts, x = towards the robot). Each take is
+**checked automatically** the moment it stops, and the headset reads out the verdict ("Redo:
+tracking dropped for 0.5 s at 12 s: your hand probably left the headset's view"):
+
+| Check | Threshold (first guess, to tune) |
+|---|---|
+| Tracking coverage / longest dropout | ≥ 95% of frames / ≤ 0.2 s |
+| Tracking jumps | no frame-to-frame step > 3 cm |
+| Object stays on the desk | wrist height within ±2 cm |
+| Path fits the robot's workspace | within 12 cm of the start |
+| Matches the requested kind | e.g. "stop-go" needs ≥ 3 stops, "turns" ≥ 3 sharp turns |
+
+**First session: 17 takes, 1 accepted** ([all reports](data/quest/first_session/session.csv)).
+Tracking itself was excellent: 90 Hz, 100% coverage, no jumps in most takes. The rejections were
+my recording protocol: the object travelled beyond 12 cm (9 takes), my wrist rose by more than
+2 cm, or the take was too short. The accepted take
+([`take_013_smooth.csv`](data/quest/first_session/take_013_smooth.csv), 32 s) is a fast
+back-and-forth at ~1.4 Hz within an 8 cm radius: **36.8 cm/s rms, peaks of 66 cm/s and
+~4 m/s² acceleration**, roughly 4× the speed and 8× the acceleration the system had been tested
+and built for.
+
+**Playback** (`hand_motion.py`, motion `recorded`): the path is replayed faster or slower so that
+its rms speed matches the requested one (back and forth, no jump at the end; each trial starts at
+a random moment of the take), with tracking and prediction as above. 30 trials per setting
+(`quest_sweep.py`), so differences under ~20 points are within noise.
+
+![real vs synthetic hand motion, and hypothesis 1](results/quest/quest.png)
+
+| Real hand (take 13), 30 trials each | 5 cm/s | 10 cm/s | 20 cm/s | **36.8 cm/s (real)** |
+|---|---|---|---|---|
+| Tracks only | 30/30 | 19/30 | 6/30 | 4/30 |
+| Tracks + predicts 0.2 s ahead | 29/30 | 29/30 | 24/30 | **5/30** |
+| Synthetic jitter, predicts | 100/100 | 96/100 | 23/30 | 1/30 |
+| Perfect perception, predicts | | | 29/30 | 7/30 |
+
+What this shows:
+
+1. **At my natural speed the system fails (17%).** It holds up to 10 cm/s on real motion, as on
+   synthetic motion.
+2. **Speed is the problem, not the realism of the motion.** At the same rms speed, real and
+   synthetic motion score alike with prediction (24 vs 23 at 20 cm/s). The synthetic results
+   were representative, just for slow hands.
+3. **Real motion needs prediction more.** At 10 cm/s, tracking alone gets 19/30 on the real take
+   but 96/100 on jitter: real motion has more quick reversals at the same average speed.
+4. **Hypothesis 1, "react sooner", is rejected.** A 0.1 s lead cut the prediction error from 88 to
+   ~31 mm, and a 60 Hz camera (vs 20 Hz) and a wider glitch gate were added on top; none
+   lifted success at real speed above 8/30. **Perfect perception** (no camera at all) **still
+   fails: 7/30.** The camera measures the cube to 0.4 mm; what fails is the arm, which trails
+   the cube by 40–100 mm.
+5. **Why:** the arm reacts with a ~0.2 s delay, and on a 1.4 Hz back-and-forth that is a quarter
+   of a cycle. Measured on the take itself, even a perfectly known velocity extrapolated 0.2 s
+   ahead is off by 5.4 cm (median), against 1.5 cm for 0.1 s.
+
+**Next hypotheses:**
+- **H2, handover:** people slow down when they hand something over. If the last second before a
+  handover is below ~10 cm/s, "wait until the hand is calm, then grasp" succeeds without a faster
+  arm. Next: record handover takes and measure that last second.
+- **H3, a faster arm:** shrinking the arm's ~0.2 s reaction delay (computed-torque control with
+  velocity feedforward, already on the roadmap) is what would raise the breaking point itself.
+
+Caveats: one take, one person, 30 trials per setting.
+
 ## What failed, and the fixes
 
 Each fix came from replaying a specific failed trial, not from guessing.
@@ -364,7 +440,7 @@ Each fix came from replaying a specific failed trial, not from guessing.
 
 Two layers, for two different questions:
 
-- **Is each part correct?** A pytest suite (282 tests, ~1–2 min) runs on every push via GitHub Actions:
+- **Is each part correct?** A pytest suite (309 tests, ~1–2 min) runs on every push via GitHub Actions:
   - *unit:* IK round trips (FK → IK → same pose), behaviour on unreachable targets, collision
     detection, grasp angles square to the cube's faces, Wilson confidence intervals, trial sampling;
   - *integration:* a full pick-and-place with every controller in `CONTROLLERS` (new controllers
@@ -383,7 +459,10 @@ Two layers, for two different questions:
     that documents the look-once limit (a cube moving 1 cm/s is missed) next to the look-again
     planner that catches it; tracking catches a 2 cm/s circle that both miss; the silhouette fit
     survives a shadowed, partly covered top face; the three trials that used to cascade (1, 2, 8
-    at 10 cm/s) now succeed, checked under both renderers. CI renders with OSMesa (software OpenGL), and these tests must run there, not skip.
+    at 10 cm/s) now succeed, checked under both renderers;
+  - *real hand recordings:* desk calibration (and refusing bad ones), every quality check on
+    synthetic takes that are good or bad on purpose, a full recording session over HTTP, and
+    playback at the requested speed with no jump and the right direction. CI renders with OSMesa (software OpenGL), and these tests must run there, not skip.
 - **How well does the whole system work?** `eval_place.py`: scenario-based statistical evaluation
   (the results above).
 
@@ -411,6 +490,7 @@ This is still an idealized setup, and the limits are stated here on purpose:
 - **Objects:** one rigid cube, always flat (only the yaw varies). A moving cube stays on the table:
   perception assumes the table plane, so a cube held up in the air needs depth sensing.
 - **No sim-to-real gap:** the simulated robot is the "real" robot.
+- **Real hand motion:** one accepted take from one person so far; its playback is 2D (on the desk).
 
 ## Reproduce
 
@@ -426,6 +506,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python eval_place.py --perception camera               # the arm finds the cube with its camera
 .venv/bin/python calib_sweep.py                                   # camera calibration experiment (~20 min, resumable)
 .venv/bin/python dynamic_sweep.py                                 # moving cube, 5 planner variants (~3 h, resumable)
+.venv/bin/python quest_sweep.py                                   # real hand take vs the system (~30 min, resumable)
+.venv/bin/python quest_server.py --kind smooth --adb              # record takes with a Quest 3 (setup: see the file)
 .venv/bin/python eval_place.py --controller pd --no-arrive        # improved planner, original control
 .venv/bin/python eval_place.py --yaw-sweep --pos-noise 5 --yaw-noise 5 --repeats 10 --sweep-step 3
 .venv/bin/python eval_place.py --baseline --workspace wide --replay 7   # replay one trial in 3D
@@ -451,8 +533,11 @@ vision-language-action (VLA) policy.
 - [x] Camera calibration experiment; self-locating camera from ArUco tags
 - [x] Dynamic targets: baseline, a second look above the cube, tracking with a shadow-robust
       silhouette fit, motion prediction with a Kalman filter (this page)
-- [ ] Computed-torque control (removes the motion lag), then operational-space / impedance
-      control for contact-rich tasks (in progress)
+- [x] Real hand motion: Quest 3 recording pipeline with automatic quality checks, first take
+      replayed against the system, hypothesis 1 tested and rejected
+- [ ] Handover takes (H2); computed-torque control (H3, removes the motion lag), then
+      operational-space / impedance control for contact-rich tasks
+- [ ] Real arm: SO-101 (arrived, being assembled), then LeRobot teleoperation and data collection
 
 ## Acknowledgements
 

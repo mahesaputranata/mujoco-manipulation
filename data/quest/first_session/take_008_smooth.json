@@ -1,0 +1,71 @@
+{
+  "good": false,
+  "problems": [
+    "the hand rose or sank 5 cm at 13 s: keep the object sliding on the desk",
+    "the object went 23 cm from where it started (max 12): stay within the taped area"
+  ],
+  "metrics": {
+    "duration_s": 34.66925800000001,
+    "frames": 3121,
+    "frame_hz": 89.993273002843,
+    "coverage": 1.0,
+    "longest_dropout_s": 0.015301000000022213,
+    "jumps": 0,
+    "height_dev_cm": 5.377434181655467,
+    "max_radius_cm": 23.481882442061046,
+    "rms_speed_cm_s": 63.52583026687287,
+    "peak_speed_cm_s": 89.43639797841921,
+    "accel_p95": 5.38907798757488,
+    "accel_peak": 6.726376226180687,
+    "above_sim_accel": 0.990193250648976,
+    "pauses": 0,
+    "turns": 68,
+    "approaches": 0
+  },
+  "take": 8,
+  "kind": "smooth",
+  "file": "take_008_smooth.csv",
+  "summary": "Redo: the hand rose or sank 5 cm at 13 s: keep the object sliding on the desk. (1 more problem(s) in the report.) Peak speed 89 cm/s, acceleration p95 5.39 m/s^2 (the simulation was built for 0.5 m/s^2).",
+  "recorded_at": "2026-11-28 10:17:59",
+  "calibration": {
+    "points": [
+      [
+        -0.18831610679626465,
+        1.3303272183984518,
+        -0.07138992846012115
+      ],
+      [
+        0.27222317457199097,
+        1.326447505503893,
+        0.027751803398132324
+      ],
+      [
+        0.22085356712341309,
+        1.3503586687147617,
+        0.31259673833847046
+      ]
+    ],
+    "origin": [
+      -0.18831610679626465,
+      1.3303272183984518,
+      -0.07138992846012115
+    ],
+    "R": [
+      [
+        0.9775710582138009,
+        0.2090665052840589,
+        0.025416972893326204
+      ],
+      [
+        -0.00823533451616035,
+        -0.08264609783405932,
+        0.9965449321421538
+      ],
+      [
+        0.21044477994988722,
+        -0.9744028011459703,
+        -0.07907070070974385
+      ]
+    ]
+  }
+}

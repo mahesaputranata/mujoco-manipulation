@@ -1,0 +1,72 @@
+{
+  "good": false,
+  "problems": [
+    "5 tracking jump(s) over 3 cm, first at 22 s: probably the object hid your fingers; hold it so the back of the hand faces the headset",
+    "the hand rose or sank 8 cm at 22 s: keep the object sliding on the desk",
+    "the object went 31 cm from where it started (max 12): stay within the taped area"
+  ],
+  "metrics": {
+    "duration_s": 35.00396900000001,
+    "frames": 3151,
+    "frame_hz": 89.98979515722914,
+    "coverage": 0.9965090447476992,
+    "longest_dropout_s": 0.08961700000000405,
+    "jumps": 5,
+    "height_dev_cm": 7.5150785218837886,
+    "max_radius_cm": 31.470998504731217,
+    "rms_speed_cm_s": 51.459895085475615,
+    "peak_speed_cm_s": 92.15508504462025,
+    "accel_p95": 3.973007304510216,
+    "accel_peak": 4.7602284510233455,
+    "above_sim_accel": 0.951728077692088,
+    "pauses": 1,
+    "turns": 61,
+    "approaches": 0
+  },
+  "take": 6,
+  "kind": "smooth",
+  "file": "take_006_smooth.csv",
+  "summary": "Redo: 5 tracking jump(s) over 3 cm, first at 22 s: probably the object hid your fingers; hold it so the back of the hand faces the headset. (2 more problem(s) in the report.) Peak speed 92 cm/s, acceleration p95 3.97 m/s^2 (the simulation was built for 0.5 m/s^2).",
+  "recorded_at": "2026-11-28 10:16:35",
+  "calibration": {
+    "points": [
+      [
+        -0.18831610679626465,
+        1.3303272183984518,
+        -0.07138992846012115
+      ],
+      [
+        0.27222317457199097,
+        1.326447505503893,
+        0.027751803398132324
+      ],
+      [
+        0.22085356712341309,
+        1.3503586687147617,
+        0.31259673833847046
+      ]
+    ],
+    "origin": [
+      -0.18831610679626465,
+      1.3303272183984518,
+      -0.07138992846012115
+    ],
+    "R": [
+      [
+        0.9775710582138009,
+        0.2090665052840589,
+        0.025416972893326204
+      ],
+      [
+        -0.00823533451616035,
+        -0.08264609783405932,
+        0.9965449321421538
+      ],
+      [
+        0.21044477994988722,
+        -0.9744028011459703,
+        -0.07907070070974385
+      ]
+    ]
+  }
+}

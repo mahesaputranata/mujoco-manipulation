@@ -209,12 +209,12 @@ def wrap_grasp_angle(a):
 
 
 def track_descent(model, data, step, perceive, cube_pos, yaw, align, m, hz=TRACK_HZ, say=None, psi=None, lead=0.0,
-                  predict_v2=False):
+                  predict_v2=False, gate_speed=MAX_SPEED):
     """Descend onto the cube while watching it (visual servoing), close the gripper, keep following.
 
     Every camera frame: estimate the cube's pose, aim the fingertips at its centre at a height that
     shrinks by DESCENT_SPEED, solve IK from the current target, and spread the move over the frame.
-    A frame that shows the cube jumping faster than MAX_SPEED, or no cube at all (the fingers can
+    A frame that shows the cube jumping faster than gate_speed, or no cube at all (the fingers can
     block the view close to the grasp), is rejected: the aim stays on the last good estimate.
     Returns the gripper turn used, so the rest of the plan can continue at the same wrist angle.
 
@@ -241,7 +241,7 @@ def track_descent(model, data, step, perceive, cube_pos, yaw, align, m, hz=TRACK
         guess = np.array([expected[0], expected[1], est_pos[2]])  # re-find the cube where it should be now
         seen = quick(data, guess=(guess, est_yaw)) if quick else perceive(data)
         dt = data.time - last_seen
-        if seen is not None and np.linalg.norm(seen[0][:2] - expected) <= MAX_SPEED * dt + 0.01:
+        if seen is not None and np.linalg.norm(seen[0][:2] - expected) <= gate_speed * dt + 0.01:
             est_pos, est_yaw, last_seen = np.array(seen[0], float), seen[1], data.time
             if kf is not None:
                 from predict import frame_noise
@@ -296,7 +296,8 @@ def track_descent(model, data, step, perceive, cube_pos, yaw, align, m, hz=TRACK
 
 
 def pick_and_place(model, data, step, perceive=ground_truth, align=True, retries=0, ik_restarts=8, log=None,
-                   metrics=None, arrive=True, look_again=False, track=False, predict_lead=0.0, predict_v2=False):
+                   metrics=None, arrive=True, look_again=False, track=False, predict_lead=0.0, predict_v2=False,
+                   track_hz=TRACK_HZ, gate_speed=MAX_SPEED):
     """Run one attempt (plus `retries` re-grasps). Returns (outcome, grasp attempts used).
 
     `step(q_cmd, grip)` advances the simulation by one physics step.
@@ -357,7 +358,7 @@ def pick_and_place(model, data, step, perceive=ground_truth, align=True, retries
                 yield from run_plan(model, data, now["plan"][:1], step)  # to above the cube
                 psi0 = quat_turn(now["quat"])
                 psi = track_descent(model, data, step, perceive, now["cube_pos"], yaw, align, m, say=say, psi=psi0,
-                                    lead=predict_lead, predict_v2=predict_v2)
+                                    lead=predict_lead, predict_v2=predict_v2, hz=track_hz, gate_speed=gate_speed)
                 # The cube is in the fingers now (or missed): plan lift, carry and place from here.
                 here = data.site(TCP_SITE).xpos.copy()
                 new_plan, ok, new_quat = make_plan(model, data, here, psi, align, ik_restarts, log, angles=[psi])
