@@ -25,8 +25,10 @@ Right: the improved system restarts IK, checks for collisions and completes the 
   moving the cube at up to 10 cm/s (the fastest tested). Looking once, it managed only 0.5 cm/s.
 - **Tested against a real human hand**: my hand motion, recorded with a Quest 3 (a WebXR
   pipeline with automatic quality checks) and replayed in the simulation. At my natural speed
-  (37 cm/s) success drops to 17%; it isn't the camera (perfect perception: 23%) but the arm's
-  ~0.2 s reaction delay, which sets the next experiments.
+  (37 cm/s) success drops to 10%. The cause was the servo's built-in 0.2 s delay (kd/kp);
+  **computed-torque feedforward** removes it (joint lag 5× lower, grasp precision 0.4 → 0.1 mm,
+  no waiting) and makes plain tracking work at 10 cm/s, but real speed stays hard (30%):
+  the limit moved to the grasp strategy.
 - Continuous grasp measurements predicted *where* the original system would fail before any
   run actually failed.
 
@@ -385,21 +387,23 @@ a random moment of the take), with tracking and prediction as above. 30 trials p
 | Real hand (take 13), 30 trials each | 5 cm/s | 10 cm/s | 20 cm/s | **36.8 cm/s (real)** |
 |---|---|---|---|---|
 | Tracks only | 30/30 | 19/30 | 6/30 | 4/30 |
-| Tracks + predicts 0.2 s ahead | 29/30 | 29/30 | 24/30 | **5/30** |
-| Synthetic jitter, predicts | 100/100 | 96/100 | 23/30 | 1/30 |
+| Tracks + predicts 0.2 s ahead | 30/30 | 29/30 | 23/30 | **3/30** |
+| Synthetic jitter, predicts | 100/100 | 96/100 | 24/30 | 2/30 |
 | Perfect perception, predicts | | | 29/30 | 7/30 |
+| **Computed torque**, tracks only | 29/30 | **29/30** | 17/30 | 5/30 |
+| **Computed torque**, predicts 0.05 s ahead | 27/30 | 25/30 | 25/30 | **9/30** |
 
 What this shows:
 
-1. **At my natural speed the system fails (17%).** It holds up to 10 cm/s on real motion, as on
+1. **At my natural speed the system fails (10%).** It holds up to 10 cm/s on real motion, as on
    synthetic motion.
 2. **Speed is the problem, not the realism of the motion.** At the same rms speed, real and
-   synthetic motion score alike with prediction (24 vs 23 at 20 cm/s). The synthetic results
+   synthetic motion score alike with prediction (23 vs 24 at 20 cm/s). The synthetic results
    were representative, just for slow hands.
 3. **Real motion needs prediction more.** At 10 cm/s, tracking alone gets 19/30 on the real take
    but 96/100 on jitter: real motion has more quick reversals at the same average speed.
 4. **Hypothesis 1, "react sooner", is rejected.** A 0.1 s lead cut the prediction error from 88 to
-   ~31 mm, and a 60 Hz camera (vs 20 Hz) and a wider glitch gate were added on top; none
+   ~35 mm, and a 60 Hz camera (vs 20 Hz) and a wider glitch gate were added on top; none
    lifted success at real speed above 8/30. **Perfect perception** (no camera at all) **still
    fails: 7/30.** The camera measures the cube to 0.4 mm; what fails is the arm, which trails
    the cube by 40–100 mm.
@@ -407,14 +411,51 @@ What this shows:
    of a cycle. Measured on the take itself, even a perfectly known velocity extrapolated 0.2 s
    ahead is off by 5.4 cm (median), against 1.5 cm for 0.1 s.
 
-**Next hypotheses:**
-- **H2, handover:** people slow down when they hand something over. If the last second before a
-  handover is below ~10 cm/s, "wait until the hand is calm, then grasp" succeeds without a faster
-  arm. Next: record handover takes and measure that last second.
-- **H3, a faster arm:** shrinking the arm's ~0.2 s reaction delay (computed-torque control with
-  velocity feedforward, already on the roadmap) is what would raise the breaking point itself.
+**Where the 0.2 s came from.** The arm's joints are position servos,
+`force = kp·(target − q) − kd·q̇`. The damping term brakes every motion, also a commanded one, so
+a joint moving at speed q̇ trails its target by (kd/kp)·q̇, and Menagerie's gains give
+**kd/kp = 0.200 s on every joint**. The Kalman filter's 0.2 s lead had been compensating for the
+controller all along.
 
-Caveats: one take, one person, 30 trials per setting.
+**Hypothesis 3, a faster arm: computed torque** (`controllers.py`). The commanded motion goes in
+as feedforward, through the servo's target:
+`force = kp·(q_d − q) + kd·(q̇_d − q̇) + M(q)·q̈_d + c(q, q̇_d) + g(q)`. So the damping now acts on
+the velocity *error*, and the inverse dynamics of the commanded motion (checked against MuJoCo's
+`mj_inverse` to 1e-15) push the arm along. This is computed torque in its feedforward form: the
+textbook form also scales the feedback by M(q), which needs damping computed outside the servo,
+and that is unstable with this integrator and these gains. The prediction lead drops to 0.05 s
+(only the camera's frame delay is left), chosen on separate seed-1 trials.
+
+| Controller (no moving cube unless stated) | PD + gravity | Velocity feedforward | **Computed torque** |
+|---|---|---|---|
+| Worst joint error, 0.2 rad sine at 1.4 Hz | 10.2° | 2.5° | **1.8°** |
+| Grasp precision, 100 trials (exact cube pose) | 0.4 mm | 0.1 mm | **0.1 mm** |
+| Waiting for the arm to arrive, per pick | 0.6 s | 0 s | **0 s** |
+| Success, 100 trials, exact pose / camera | 100% / 100% | 100% / 100% | 100% / 100% |
+
+- **Better everywhere it can be measured without a moving cube:** 5× less lag, 4× better grasp
+  precision, and the 0.6 s wait before each grasp is gone because the arm now arrives on time.
+- **Tracking alone now works at 10 cm/s (29/30, up from 19/30)** on the real take, with no
+  prediction at all.
+- **At real speed it helps, but not enough: 9/30 (up from 3/30, overlapping intervals).** The arm
+  now follows its commands to ~1° and saturates its torque only 1% of the time, but it still
+  trails the cube by ~13 cm. Frame-by-frame logging shows why: detections fail mostly when the
+  gripper is already at grasp height but 3+ cm off the cube (27–37% of those frames). At 1.4 Hz
+  the cube swings ±6 cm; fingers that arrive low and beside it cover it from the camera and can
+  knock it. **The limit has moved from the controller to the grasp strategy**: descending onto
+  something that swings faster than the arm can line up.
+- **A bug that logging found:** while the cube was unseen, the Kalman filter's *search* position
+  (where the tracker looks next, and what the glitch gate compares with) kept extrapolating in a
+  straight line, up to 78 cm away. Only the aim was capped. Now the search position is capped
+  the same way (0.25 s). The prediction results on this page were re-run with the fix (they
+  moved by at most 2 trials in 30).
+
+**Next:** **H2, handover:** people slow down when they hand something over. If the last
+second before a handover is below ~10 cm/s, "wait until the hand is calm, then descend" should
+succeed with the arm as it is now. Next step: record handover takes and measure that last second.
+
+Caveats: one take, one person, 30 trials per setting. The 100-trial-per-point dynamic sweep above
+was run before the search-position fix and with the old controller.
 
 ## What failed, and the fixes
 
@@ -440,7 +481,7 @@ Each fix came from replaying a specific failed trial, not from guessing.
 
 Two layers, for two different questions:
 
-- **Is each part correct?** A pytest suite (309 tests, ~1–2 min) runs on every push via GitHub Actions:
+- **Is each part correct?** A pytest suite (320 tests, ~2–5 min) runs on every push via GitHub Actions:
   - *unit:* IK round trips (FK → IK → same pose), behaviour on unreachable targets, collision
     detection, grasp angles square to the cube's faces, Wilson confidence intervals, trial sampling;
   - *integration:* a full pick-and-place with every controller in `CONTROLLERS` (new controllers
@@ -460,6 +501,9 @@ Two layers, for two different questions:
     planner that catches it; tracking catches a 2 cm/s circle that both miss; the silhouette fit
     survives a shadowed, partly covered top face; the three trials that used to cascade (1, 2, 8
     at 10 cm/s) now succeed, checked under both renderers;
+  - *controllers:* the servo's (kd/kp)·speed lag is characterized, velocity feedforward removes
+    it, computed torque follows a 1.4 Hz sine best, its inverse dynamics match `mj_inverse`, and a
+    jump in the target is not mistaken for a huge velocity;
   - *real hand recordings:* desk calibration (and refusing bad ones), every quality check on
     synthetic takes that are good or bad on purpose, a full recording session over HTTP, and
     playback at the requested speed with no jump and the right direction. CI renders with OSMesa (software OpenGL), and these tests must run there, not skip.
@@ -481,10 +525,11 @@ unnoticed, which exposed a gap: an unaligned but well-centred gripper can hold a
 
 This is still an idealized setup, and the limits are stated here on purpose:
 
-- **Control:** joint PD with gravity compensation, but no feedforward for the planned motion, so
-  the arm still lags up to ~30 mm during fast moves (waiting hides this at the grasp, at a cost of
-  0.6 s). The grasped cube's weight is not compensated. There is no motor model, latency, backlash
-  or sensor noise.
+- **Control:** the reported results (except "A real hand") use joint PD with gravity
+  compensation, which lags 0.2 s behind commanded motion; computed-torque feedforward removes
+  that lag but is so far only evaluated in that section. The feedback stays the servo's PD (not
+  scaled by the mass matrix). The grasped cube's weight is not compensated. There is no motor
+  model, latency, backlash or sensor noise.
 - **Perception:** a simulated, near-ideal camera; colour-based detection of one red cube. The pose
   is estimated once per attempt, not tracked during the motion.
 - **Objects:** one rigid cube, always flat (only the yaw varies). A moving cube stays on the table:
@@ -535,8 +580,9 @@ vision-language-action (VLA) policy.
       silhouette fit, motion prediction with a Kalman filter (this page)
 - [x] Real hand motion: Quest 3 recording pipeline with automatic quality checks, first take
       replayed against the system, hypothesis 1 tested and rejected
-- [ ] Handover takes (H2); computed-torque control (H3, removes the motion lag), then
-      operational-space / impedance control for contact-rich tasks
+- [x] Computed-torque control (feedforward form): removes the servo's 0.2 s delay
+- [ ] Handover takes (H2) and a "grasp when calm" strategy; operational-space / impedance
+      control for contact-rich tasks
 - [ ] Real arm: SO-101 (arrived, being assembled), then LeRobot teleoperation and data collection
 
 ## Acknowledgements

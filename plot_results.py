@@ -302,7 +302,9 @@ def plot_prediction(rows, motions, path):
 
 QUEST_STYLE = {("recorded", "track"): ("#8a8984", "-", "real hand, tracks only"),
                ("recorded", "predict"): ("#eb6834", "-", "real hand, predicts 0.2 s ahead"),
-               ("jitter", "predict"): ("#1baf7a", "--", "synthetic jitter, predicts 0.2 s ahead")}
+               ("jitter", "predict"): ("#1baf7a", "--", "synthetic jitter, predicts 0.2 s ahead"),
+               ("recorded", "ct_track"): ("#9d7ad6", "-", "real hand, computed torque, tracks only"),
+               ("recorded", "ct_predict"): ("#2a78d6", "-", "real hand, computed torque, predicts 0.05 s")}
 H1_LABELS = {"predict": "as built\n0.2 s lead, 20 Hz", "h1_lead0.1_20hz": "0.1 s lead\n20 Hz",
              "h1_lead0.2_60hz": "0.2 s lead\n60 Hz", "h1_lead0.1_60hz": "0.1 s lead\n60 Hz",
              "h1_lead0.1_60hz_gate1.5": "0.1 s, 60 Hz\nwider gate",
@@ -332,7 +334,7 @@ def plot_quest(rows, path, real_speed, h1_variants, h1_speeds):
     ax.set_ylim(0, 112)
     ax.set_xlabel("hand speed, rms (cm/s)", color=INK_2)
     ax.set_ylabel("success (%)", color=INK_2)
-    leg = ax.legend(frameon=False, fontsize=8.5, loc="lower left")
+    leg = ax.legend(frameon=False, fontsize=7.5, loc="lower left")
     for text in leg.get_texts():
         text.set_color(INK)
 

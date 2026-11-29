@@ -1,5 +1,5 @@
 {
-  "command": "eval_place.py --perception camera --motion jitter --speed 20 --trials 30 --track --predict 0.2 --tag quest/jitter_predict20",
+  "command": "eval_place.py --perception camera --track --speed 20 --trials 30 --tag quest/jitter_predict20 --motion jitter --predict 0.2",
   "args": {
     "seed": 0,
     "baseline": false,
@@ -17,6 +17,8 @@
     "look_again": false,
     "track": true,
     "predict": 0.2,
+    "track_hz": 20,
+    "gate_speed": 0.5,
     "predict_v2": false,
     "motion": "jitter",
     "speed": 20.0,
@@ -36,10 +38,10 @@
     ],
     "sweep_step": 1.0
   },
-  "git_commit": "4f754d59f337a77800ea4561fc416da5222f127c",
+  "git_commit": "36d827f49ed80a40c3e92763cad359afdeaae099",
   "git_dirty": true,
-  "created": "2026-11-28T10:00:57+00:00",
-  "wall_seconds": 68.9,
+  "created": "2026-11-29T19:11:36+00:00",
+  "wall_seconds": 70.8,
   "versions": {
     "python": "3.10.12",
     "mujoco": "3.17.0",

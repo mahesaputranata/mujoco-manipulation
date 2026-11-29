@@ -237,7 +237,10 @@ def track_descent(model, data, step, perceive, cube_pos, yaw, align, m, hz=TRACK
         kf = ConstantVelocityKF()
     while True:
         predicting = kf is not None and kf.x is not None
-        expected = kf.position_at(data.time) if predicting else est_pos[:2]
+        # Where to look, and what the glitch gate compares with. Capped like the aim below: unseen for
+        # long, a straight-line extrapolation runs away (78 cm at real hand speed), the search starts
+        # far from the cube, good frames fail the gate, and tracking never recovers.
+        expected = kf.position_at(min(data.time, last_seen + MAX_BLIND)) if predicting else est_pos[:2]
         guess = np.array([expected[0], expected[1], est_pos[2]])  # re-find the cube where it should be now
         seen = quick(data, guess=(guess, est_yaw)) if quick else perceive(data)
         dt = data.time - last_seen
