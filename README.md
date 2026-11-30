@@ -27,8 +27,9 @@ Right: the improved system restarts IK, checks for collisions and completes the 
   pipeline with automatic quality checks) and replayed in the simulation. At my natural speed
   (37 cm/s) success drops to 10%. The cause was the servo's built-in 0.2 s delay (kd/kp);
   **computed-torque feedforward** removes it (joint lag 5× lower, grasp precision 0.4 → 0.1 mm,
-  no waiting) and makes plain tracking work at 10 cm/s, but real speed stays hard (30%):
-  the limit moved to the grasp strategy.
+  no waiting) and makes plain tracking work at 10 cm/s, but real speed stays hard (30%).
+- **Real handovers work:** recorded handovers are a ~1 s burst at ~9 cm/s, then a 1.3 s hold at
+  0.4 cm/s. Played back at real speed, tracking with computed torque succeeds in **89/90** trials.
 - Continuous grasp measurements predicted *where* the original system would fail before any
   run actually failed.
 
@@ -450,12 +451,48 @@ and that is unstable with this integrator and these gains. The prediction lead d
   the same way (0.25 s). The prediction results on this page were re-run with the fix (they
   moved by at most 2 trials in 30).
 
-**Next:** **H2, handover:** people slow down when they hand something over. If the last
-second before a handover is below ~10 cm/s, "wait until the hand is calm, then descend" should
-succeed with the arm as it is now. Next step: record handover takes and measure that last second.
+**Hypothesis 2, handover: people slow down when they hand something over.** Take 13 was fast
+scrubbing, not a handover. So I recorded real handovers: slide the object towards the robot's
+side, hold it as if someone is taking it, pull it back, repeat (`data/quest/h2_natural`, 3 takes,
+26 handovers). Separately, the same at a deliberately slow pace (`h2_slow_on_purpose`, 13
+handovers), as the reference for "calm". All 10 takes of this session passed the quality check
+(1 of 17 in the first session: a smaller taped area and a resting forearm fixed the protocol).
 
-Caveats: one take, one person, 30 trials per setting. The 100-trial-per-point dynamic sweep above
-was run before the search-position fix and with the old controller.
+![hand speed around each handover hold, and success at real speed](results/quest/handover.png)
+
+- **A handover is a short burst, then near-stillness.** The hand moves for about 1 s at ~9 cm/s
+  (median peak; 12.6 cm/s at most in the last second), then holds at **0.4 cm/s for 1.3 s**
+  (median; 10% of holds are shorter than 0.6 s). These holds are a lower bound: I pulled back
+  because no robot took the object; a giver waits for the taker.
+- **Natural handovers are already inside the system's range:** 5–7 cm/s rms, against 37 cm/s for
+  the scrubbing take. Played back at their real speed, **tracking with computed torque succeeds
+  in 89/90 trials** (deliberately slow: 89/90).
+- **So H2 holds in a stronger form than hypothesised:** no special "wait until calm" strategy is
+  needed for these handovers; the arm can simply follow the hand.
+- **Prediction slightly hurts at handover speeds:** 83/90 with a 0.05 s lead (and the same pattern
+  on the slow takes and on take 13 at 5–10 cm/s). Aiming ahead amplifies the small wobble of a
+  nearly still cube; a speed dead-band (as in prediction v2) should remove this.
+- **The old controller ties here (89/90):** at 5–7 cm/s its 0.2 s delay is only ~1 cm. Computed
+  torque matters at higher speeds, and removes the 0.6 s wait before every grasp.
+
+**Is a slowed-down fast take a fair stand-in for a slow hand?** Everything above below 36.8 cm/s
+replays take 13 in slow motion. To check that, I recorded the same circling at four speeds, slower
+each time on purpose (`data/quest/slow_circling`), and compared each with take 13 slowed to the
+same speed (computed torque + 0.05 s prediction, 30 trials each):
+
+| Speed (rms) | 31.5 | 20.4 | 12.6 | 8.0 cm/s | Total |
+|---|---|---|---|---|---|
+| Real slow take | 12/30 | 24/30 | 23/30 | 25/30 | **84/120** |
+| Take 13 slowed down | 14/30 | 23/30 | 27/30 | 29/30 | **93/120** |
+
+A slow hand keeps the size of its motion (3.4–3.9 cm vs 4.2 cm) but turns a little more often than
+slow motion suggests, so its acceleration is 1.5–2× higher at 8–12 cm/s. No single pair differs
+beyond noise, but overall **the slowed-down take is ~7 points optimistic**. Real takes at their own
+speed are the better test.
+
+Caveats: one person; 30 trials per setting; the simulated hand never waits for the robot
+(harder than a real handover). The 100-trial-per-point dynamic sweep above was run before the
+search-position fix and with the old controller; it will be re-run with the final set-up.
 
 ## What failed, and the fixes
 
@@ -535,7 +572,8 @@ This is still an idealized setup, and the limits are stated here on purpose:
 - **Objects:** one rigid cube, always flat (only the yaw varies). A moving cube stays on the table:
   perception assumes the table plane, so a cube held up in the air needs depth sensing.
 - **No sim-to-real gap:** the simulated robot is the "real" robot.
-- **Real hand motion:** one accepted take from one person so far; its playback is 2D (on the desk).
+- **Real hand motion:** 11 accepted takes from one person (me); playback is 2D (on the desk), and
+  the simulated hand does not react to the robot.
 
 ## Reproduce
 
@@ -582,8 +620,10 @@ vision-language-action (VLA) policy.
       replayed against the system, hypothesis 1 tested and rejected
 - [x] Computed-torque control (feedforward form): removes the servo's 0.2 s delay
 - [x] Real arm: SO-101 assembled, servos registered, first forward-kinematics check on the hardware; next: LeRobot teleoperation and data collection
-- [ ] Handover takes (H2) and a "grasp when calm" strategy; operational-space / impedance
-      control for contact-rich tasks
+- [x] Real handovers (H2): recorded, analysed, 89/90 at real speed; slow-motion playback checked
+      against real slow motion
+- [ ] Final set-up (computed torque, prediction with a speed dead-band) and a full re-run
+- [ ] Operational-space / impedance control for contact-rich tasks
 
 ## Acknowledgements
 

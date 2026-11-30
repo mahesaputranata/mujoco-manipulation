@@ -1,0 +1,51 @@
+{
+  "command": "eval_place.py --perception camera --track --speed 5.41 --trials 30 --tag quest/h2_natural_003_old_predict --motion recorded --recording /home/mahesa/Documents/mujoco-arm/data/quest/h2_natural/take_003_handover.csv --predict 0.2",
+  "args": {
+    "seed": 0,
+    "baseline": false,
+    "retries": 1,
+    "ik_restarts": 8,
+    "workspace": "default",
+    "pos_noise": 0.0,
+    "yaw_noise": 0.0,
+    "rand_physics": false,
+    "perception": "camera",
+    "calibration": "ideal",
+    "camera_rot": 0.0,
+    "camera_shift": 0.0,
+    "focal_err": 0.0,
+    "look_again": false,
+    "track": true,
+    "predict": 0.2,
+    "track_hz": 20,
+    "gate_speed": 0.5,
+    "predict_v2": false,
+    "motion": "recorded",
+    "speed": 5.41,
+    "recording": "/home/mahesa/Documents/mujoco-arm/data/quest/h2_natural/take_003_handover.csv",
+    "controller": null,
+    "no_arrive": false,
+    "trials": 30,
+    "repeats": 1,
+    "workers": 8,
+    "tag": "quest/h2_natural_003_old_predict",
+    "replay": null,
+    "repeat": 0,
+    "yaw_sweep": false,
+    "sweep_xy": [
+      0.45,
+      0.2
+    ],
+    "sweep_step": 1.0
+  },
+  "git_commit": "96f798809f36ca2c62e3db392458d31dca6be4dc",
+  "git_dirty": true,
+  "created": "2026-11-30T16:13:20+00:00",
+  "wall_seconds": 53.1,
+  "versions": {
+    "python": "3.10.12",
+    "mujoco": "3.17.0",
+    "numpy": "2.2.6",
+    "opencv": "5.1.0"
+  }
+}

@@ -10,6 +10,10 @@ Played at the speed it was recorded at, that is REAL_SPEED.
           faster camera (60 instead of 20 frames per second), both, and both with a wider glitch
           gate (the tracker rejects frames whose cube moved faster than 0.5 m/s; the take peaks at 0.66)
     oracle the arm is told exactly where the cube is (no camera): can the arm keep up at all?
+    h2    real handovers (data/quest/h2_natural, h2_slow_on_purpose), each take at its own real
+          speed, with computed torque (tracks only / predicts) and with the old system
+    slow  real slow motion (data/quest/slow_circling: the same circling, slower on purpose) vs
+          take 13 slowed down to the same speed: is a slowed-down fast take a fair stand-in?
     ct    hypothesis 3, a faster arm: computed-torque feedforward (controllers.py) removes the
           servo's 0.2 s delay; the lead shrinks to 0.05 s (chosen on seed-1 trials, results/quest_ct_val)
 
@@ -25,8 +29,13 @@ import csv
 import statistics
 import subprocess
 import sys
+from pathlib import Path
 
+import numpy as np
+
+import hand_recording as hr
 from eval_place import ROOT, wilson_interval
+from hand_motion import load_recording
 
 OUT = ROOT / "results" / "quest"
 TAKE = ROOT / "data" / "quest" / "first_session" / "take_013_smooth.csv"
@@ -45,6 +54,12 @@ DYNAMIC = {("jitter", "track", 5): "track_jitter5", ("jitter", "track", 10): "tr
            ("jitter", "predict", 5): "predict_jitter5", ("jitter", "predict", 10): "predict_jitter10"}
 
 
+def takes(session):
+    """(take name, file, its real rms speed in cm/s, rounded as the flag gets it) for a recording session."""
+    for f in sorted((ROOT / "data" / "quest" / session).glob("take_*.csv")):
+        yield f.stem.split("_")[1], f, round(100 * load_recording(str(f))[2], 2)
+
+
 def settings():
     """(name, motion, variant, speed, extra eval_place.py flags)."""
     for v in SPEEDS:
@@ -59,6 +74,17 @@ def settings():
         yield f"oracle_track{v:g}", "recorded", "oracle_track", v, oracle
         yield f"oracle_predict{v:g}", "recorded", "oracle_predict", v, oracle + ["--predict", "0.2"]
     ct = ["--controller", "computed_torque"]
+    for session, motion in (("h2_natural", "handover"), ("h2_slow_on_purpose", "slow_handover")):
+        for take, f, v in takes(session):
+            rec = ["--motion", "recorded", "--recording", str(f)]
+            yield f"{session}_{take}_ct_track", motion, "ct_track", v, rec + ct
+            yield f"{session}_{take}_ct_predict", motion, "ct_predict", v, rec + ct + ["--predict", CT_LEAD]
+            if session == "h2_natural":
+                yield f"{session}_{take}_old_predict", motion, "predict", v, rec + ["--predict", "0.2"]
+    for take, f, v in takes("slow_circling"):
+        yield f"slow_circling_{take}_ct_predict", "slow_real", "ct_predict", v, \
+            ["--motion", "recorded", "--recording", str(f)] + ct + ["--predict", CT_LEAD]
+        yield f"take013_at_{take}_ct_predict", "slow_scaled", "ct_predict", v, RECORDED + ct + ["--predict", CT_LEAD]
     for v in SPEEDS:
         yield f"ct_track{v:g}", "recorded", "ct_track", v, RECORDED + ct
         yield f"ct_predict{v:g}", "recorded", "ct_predict", v, RECORDED + ct + ["--predict", CT_LEAD]
@@ -99,6 +125,41 @@ def summarize():
     return rows
 
 
+WINDOW = (-2.0, 1.5)  # s around the start of each hold
+
+
+def handover_profiles(session):
+    """Hand speed around every handover hold of a session: a stop (hand_recording.find_pauses) that
+    comes right after moving towards the robot. Returns (t, speeds (n, len(t)) in cm/s, holds (n,) in s)."""
+    t_rel = np.arange(WINDOW[0], WINDOW[1], 1 / hr.RESAMPLE_HZ)
+    curves, holds = [], []
+    for f in sorted((ROOT / "data" / "quest" / session).glob("take_*.csv")):
+        with open(f) as fh:
+            rows = [r for r in csv.DictReader(fh) if r["tracked"] == "1"]
+        t = np.array([float(r["t"]) for r in rows])
+        ts, xy = hr.resample(t, np.array([[float(r["desk_x"]), float(r["desk_y"])] for r in rows]))
+        xy = hr.smooth(xy)
+        _, speed, _ = hr.motion(ts, xy)
+        for start, end in hr.find_pauses(ts, speed):
+            i, j = np.searchsorted(ts, start), np.searchsorted(ts, start - hr.HANDOVER_LOOKBACK_S)
+            if not (i > j and xy[i, 0] - xy[j:i, 0].min() >= hr.HANDOVER_APPROACH):
+                continue  # a stop, but not after moving towards the robot
+            if start + WINDOW[0] < ts[0] or start + WINDOW[1] > ts[-1]:
+                continue
+            curves.append(100 * np.interp(start + t_rel, ts, speed))
+            holds.append(end - start)
+    return t_rel, np.array(curves), np.array(holds)
+
+
+def print_handovers():
+    for session in ("h2_natural", "h2_slow_on_purpose"):
+        t, c, holds = handover_profiles(session)
+        last, during = c[:, (t >= -1) & (t < 0)].mean(axis=1), c[:, (t >= 0) & (t < 0.3)].mean(axis=1)
+        print(f"{session}: {len(c)} handovers; speed in the last 1 s before the hold median "
+              f"{np.median(last):.1f} cm/s (max {last.max():.1f}); first 0.3 s of the hold {np.median(during):.2f} cm/s; "
+              f"hold {np.median(holds):.2f} s median (10th percentile {np.percentile(holds, 10):.2f} s)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--plot", action="store_true", help="don't run anything; summarize existing results")
@@ -111,8 +172,11 @@ def main():
     for r in rows:
         print(f"{r['setting']:28s} {r['ok']:>4d}/{r['trials']:<4d} {100 * r['ci_lo']:4.0f}-{100 * r['ci_hi']:3.0f}% "
               f"{r['lag_median']:6.1f}  {r['pred_err_median']:8.1f} {r['frames_lost_median']:5.0f}")
-    from plot_results import plot_quest  # matplotlib is only needed here
+    print_handovers()
+    from plot_results import plot_handover, plot_quest  # matplotlib is only needed here
     plot_quest(rows, OUT / "quest.png", REAL_SPEED, [*H1, "oracle_predict"], H1_SPEEDS)
+    plot_handover({s: handover_profiles(s) for s in ("h2_natural", "h2_slow_on_purpose")}, rows,
+                  OUT / "handover.png")
     print(f"\nsaved {OUT / 'summary.csv'} and {OUT / 'quest.png'}")
 
 

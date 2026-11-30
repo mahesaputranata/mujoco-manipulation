@@ -14,6 +14,7 @@ import numpy as np
 from matplotlib.patches import Rectangle
 
 from demo_reach import OUTCOMES
+from eval_place import wilson_interval
 from scene import BOX_POS
 
 # Outcome -> (colour, marker). Every outcome has its own marker too, so it never depends on colour alone.
@@ -328,7 +329,7 @@ def plot_quest(rows, path, real_speed, h1_variants, h1_speeds):
     ax.axvline(real_speed, color=INK_2, lw=1, ls=":")
     ax.text(real_speed, 103, "my hand,\nreal speed", color=INK_2, fontsize=8, ha="right", va="bottom")
     ax.set_xscale("log")
-    speeds = sorted({r["speed_cm_s"] for r in rows})
+    speeds = sorted({r["speed_cm_s"] for r in rows if (r["motion"], r["variant"]) in QUEST_STYLE})
     ax.set_xticks(speeds, [f"{v:g}" for v in speeds])
     ax.minorticks_off()
     ax.set_ylim(0, 112)
@@ -358,6 +359,52 @@ def plot_quest(rows, path, real_speed, h1_variants, h1_speeds):
     leg = ax_h1.legend(frameon=False, fontsize=8.5, loc="upper left", ncol=2)
     for text in leg.get_texts():
         text.set_color(INK)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150, facecolor=SURFACE)
+    plt.close(fig)
+
+HANDOVER_STYLE = {"h2_natural": ("#2a78d6", "natural pace"), "h2_slow_on_purpose": ("#8a8984", "slow on purpose")}
+HANDOVER_BARS = [("handover", "ct_track", "computed torque,\ntracks only"),
+                 ("handover", "ct_predict", "computed torque,\npredicts 0.05 s"),
+                 ("handover", "predict", "old system,\npredicts 0.2 s"),
+                 ("slow_handover", "ct_track", "slow on purpose,\ncomputed torque,\ntracks only")]
+
+
+def plot_handover(profiles, rows, path):
+    """Left: hand speed around each handover hold (median and 25-75% band). Right: success."""
+    fig, (ax, ax_ok) = plt.subplots(1, 2, figsize=(12, 4.2), gridspec_kw=dict(width_ratios=[1.3, 1]))
+    fig.patch.set_facecolor(SURFACE)
+    fig.suptitle("Handing the cube over: real handovers recorded with a Quest 3", color=INK, fontsize=12,
+                 x=0.01, ha="left")
+    for a in (ax, ax_ok):
+        _style_axes(a)
+    for session, (t, curves, holds) in profiles.items():
+        color, label = HANDOVER_STYLE[session]
+        ax.plot(t, np.median(curves, axis=0), color=color, lw=2, label=f"{label} ({len(curves)} handovers)", zorder=3)
+        ax.fill_between(t, *np.percentile(curves, [25, 75], axis=0), color=color, alpha=0.15, lw=0)
+    ax.axvline(0, color=INK_2, lw=1, ls=":")
+    ax.text(0.05, ax.get_ylim()[1] * 0.92, "hold starts", color=INK_2, fontsize=8)
+    ax.set_xlabel("time from the start of the hold (s)", color=INK_2)
+    ax.set_ylabel("hand speed (cm/s)", color=INK_2)
+    leg = ax.legend(frameon=False, fontsize=8.5, loc="upper left")
+    for text in leg.get_texts():
+        text.set_color(INK)
+    labels, values = [], []
+    for motion, variant, label in HANDOVER_BARS:
+        sel = [r for r in rows if r["motion"] == motion and r["variant"] == variant]
+        if sel:
+            labels.append(label)
+            values.append((sum(r["ok"] for r in sel), sum(r["trials"] for r in sel)))
+    for i, (ok, n) in enumerate(values):
+        lo, hi = wilson_interval(ok, n)
+        ax_ok.bar(i, 100 * ok / n, 0.6, color="#2a78d6" if i == 0 else "#8a8984", zorder=3)
+        ax_ok.errorbar(i, 100 * ok / n, yerr=[[100 * (ok / n - lo)], [100 * (hi - ok / n)]], color=INK_2, lw=1,
+                       capsize=2, zorder=4)
+        ax_ok.text(i, 100 * hi + 2, f"{ok}/{n}", ha="center", color=INK, fontsize=8)
+    ax_ok.set_xticks(range(len(labels)), labels, fontsize=7.5)
+    ax_ok.set_ylim(0, 112)
+    ax_ok.set_ylabel("success (%)", color=INK_2)
+    ax_ok.set_title("Each take at its real speed (3 takes x 30 trials)", color=INK, fontsize=10, loc="left")
     fig.tight_layout()
     fig.savefig(path, dpi=150, facecolor=SURFACE)
     plt.close(fig)
