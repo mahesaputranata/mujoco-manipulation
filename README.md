@@ -21,8 +21,9 @@ Right: the improved system restarts IK, checks for collisions and completes the 
   degrades beyond that. Under noise, perception error dominates; the controller barely matters.
 - **The arm finds the cube with its own camera**: a fixed RGB camera replaces the simulator's
   exact cube pose. Perception error 0.6 ± 0.4 mm and 0.0 ± 0.5°; 500/500 held-out trials succeed.
-- **It catches a moving cube**: tracking with a Kalman prediction keeps ≥ 95% success with a hand
-  moving the cube at up to 10 cm/s (the fastest tested). Looking once, it managed only 0.5 cm/s.
+- **It catches a moving cube**: with computed torque and plain tracking, **1789/1800 (99.4%)**
+  on fresh trials with a hand moving the cube at up to 10 cm/s, ≥ 95% at every speed tested.
+  Looking once, it managed only 0.5 cm/s.
 - **Tested against a real human hand**: my hand motion, recorded with a Quest 3 (a WebXR
   pipeline with automatic quality checks) and replayed in the simulation. At my natural speed
   (37 cm/s) success drops to 10%. The cause was the servo's built-in 0.2 s delay (kd/kp);
@@ -323,15 +324,19 @@ address.
 been moving, and the gripper aims where the cube will be 0.2 s ahead (the lag measured above; fixed
 in advance and checked on separate validation trials, seed 1, not tuned on the reported ones).
 
-![prediction v1 and v2 vs tracking alone, per hand motion](results/dynamic/prediction.png)
+![tracking, prediction and computed torque, per hand motion](results/dynamic/prediction.png)
 
-| 18 moving settings × 100 trials | Tracks only | **Predicts, v1** | Predicts, v2 |
-|---|---|---|---|
-| Total successes (of 1800) | 1752 | **1775** | **1776** |
-| Fastest speed ≥ 95%: circle / sway / jitter (cm/s) | 5 / 10 / 10 | **10 / 10 / 10** | 5 / 10 / 10 |
-| Circle at 10 cm/s | 69% | **96%** | 90% |
-| Slow speeds (0.25–2 cm/s) | 100% | 98–100% | **100%** |
-| Median arm lag, still cube | 1.6 mm | 4.6 mm | 3.2 mm |
+| 18 moving settings × 100 trials | Tracks only | Predicts, v1 | Predicts, v2 | **Computed torque, tracks only** | Computed torque + v2 (0.05 s) |
+|---|---|---|---|---|---|
+| Total successes (of 1800) | 1752 | 1779 | 1778 | **1792** | 1759 |
+| ... on fresh trials (seed 2) | | | | **1789** | |
+| Fastest speed ≥ 95%: circle / sway / jitter (cm/s) | 5 / 10 / 10 | 10 / 10 / 10 | 5 / 10 / 10 | **10 / 10 / 10** | 10 / 2 / 5 |
+| Circle at 10 cm/s | 69% | 96% | 91% | 96% | 99% |
+| Slow speeds (0.25–2 cm/s) | 100% | 98–100% | 99–100% | **100%** | 97–100% |
+| Median arm lag, still cube | 1.6 mm | 4.6 mm | 3.2 mm | 3.0 mm | 4.4 mm |
+
+The first three columns use the PD + gravity controller, which lags 0.2 s; the prediction runs were
+re-run after a bug fix in the filter (see "A real hand" below; they moved by +4 and +2 trials).
 
 - **v1** (the filter as first designed) aims ahead whenever it estimates any velocity. It reaches
   ≥ 95% success at every speed tested, up to 10 cm/s on all three motions. Its cost is a small lag
@@ -346,6 +351,22 @@ in advance and checked on separate validation trials, seed 1, not tuned on the r
   winner (1735 vs 1703) and v1 seemed to fail fast jitter (84%). Both effects were mostly the
   cascade: v2's refinements had been compensating for it. With the root cause fixed, the simpler
   v1 is at least as good, and tracking alone improved too (1709 → 1752).
+- **The final set-up: computed torque, tracking only, no prediction.** Prediction existed to make
+  up for the controller's 0.2 s delay; computed torque removes the delay itself (see "A real
+  hand"), and then plain tracking is the best of all five: 1792/1800, ≥ 95% up to 10 cm/s on every
+  motion.
+- **The set-up I had chosen in advance lost.** On validation trials (seed 1) computed torque + v2
+  with a 0.05 s lead scored best (169 vs 164 of 180 for tracking only), so I picked it before this
+  sweep. Here it came fourth (1759). Its failures repeat on the same cube positions at every
+  speed: v2 trusts close-up frames less, a rule measured at other positions, and near the robot's
+  base it is the view from higher up that is ~12 mm off. The old, sluggish controller landed
+  between the aim and the cube and still grasped; the precise one goes exactly where it is told and
+  misses. A better controller exposed a weakness that the worse one had been hiding. The
+  validation set (180 trials) was too small to see it.
+- **Confirmed on fresh trials.** Picking tracking only *after* seeing this sweep would inflate its
+  score (best of five on the same trials). Re-run alone on new random trials (seed 2,
+  `dynamic_sweep.py --confirm`): **1789/1800 (99.4%)**, ≥ 95% up to 10 cm/s on every motion. The
+  selection luck was negligible.
 
 ## A real hand: motion recorded with a Quest 3
 
@@ -491,8 +512,8 @@ beyond noise, but overall **the slowed-down take is ~7 points optimistic**. Real
 speed are the better test.
 
 Caveats: one person; 30 trials per setting; the simulated hand never waits for the robot
-(harder than a real handover). The 100-trial-per-point dynamic sweep above was run before the
-search-position fix and with the old controller; it will be re-run with the final set-up.
+(harder than a real handover). The dynamic sweep above has been re-run with the fix and both
+controllers.
 
 ## What failed, and the fixes
 
@@ -564,7 +585,8 @@ This is still an idealized setup, and the limits are stated here on purpose:
 
 - **Control:** the reported results (except "A real hand") use joint PD with gravity
   compensation, which lags 0.2 s behind commanded motion; computed-torque feedforward removes
-  that lag but is so far only evaluated in that section. The feedback stays the servo's PD (not
+  that lag and is evaluated in the dynamic-target and real-hand sections. It uses the exact
+  model (the controller's model is the plant), which no real robot offers. The feedback stays the servo's PD (not
   scaled by the mass matrix). The grasped cube's weight is not compensated. There is no motor
   model, latency, backlash or sensor noise.
 - **Perception:** a simulated, near-ideal camera; colour-based detection of one red cube. The pose
@@ -588,7 +610,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python eval_place.py --workspace wide --pos-noise 5 --yaw-noise 5 --rand-physics
 .venv/bin/python eval_place.py --perception camera               # the arm finds the cube with its camera
 .venv/bin/python calib_sweep.py                                   # camera calibration experiment (~20 min, resumable)
-.venv/bin/python dynamic_sweep.py                                 # moving cube, 5 planner variants (~3 h, resumable)
+.venv/bin/python dynamic_sweep.py                                 # moving cube, 7 variants (~5 h, resumable)
+.venv/bin/python dynamic_sweep.py --confirm                       # the final set-up on fresh trials (~1.2 h)
 .venv/bin/python quest_sweep.py                                   # real hand take vs the system (~30 min, resumable)
 .venv/bin/python quest_server.py --kind smooth --adb              # record takes with a Quest 3 (setup: see the file)
 .venv/bin/python eval_place.py --controller pd --no-arrive        # improved planner, original control
@@ -622,7 +645,8 @@ vision-language-action (VLA) policy.
 - [x] Real arm: SO-101 assembled, servos registered, first forward-kinematics check on the hardware; next: LeRobot teleoperation and data collection
 - [x] Real handovers (H2): recorded, analysed, 89/90 at real speed; slow-motion playback checked
       against real slow motion
-- [ ] Final set-up (computed torque, prediction with a speed dead-band) and a full re-run
+- [x] Final set-up (computed torque + tracking), full re-run and confirmation on fresh trials
+- [ ] Monte Carlo over the plant: model mismatch (link masses ±20%) and camera latency
 - [ ] Operational-space / impedance control for contact-rich tasks
 
 ## Acknowledgements

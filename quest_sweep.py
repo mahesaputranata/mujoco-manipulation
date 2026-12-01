@@ -14,6 +14,9 @@ Played at the speed it was recorded at, that is REAL_SPEED.
           speed, with computed torque (tracks only / predicts) and with the old system
     slow  real slow motion (data/quest/slow_circling: the same circling, slower on purpose) vs
           take 13 slowed down to the same speed: is a slowed-down fast take a fair stand-in?
+    val   choosing the final set-up on validation trials (seed 1, never reported as results):
+          computed torque with tracking only / prediction (0.05 s) / prediction with v2's speed
+          dead-band (0.05 or 0.1 s), on real handovers, synthetic circle and jitter, take 13
     ct    hypothesis 3, a faster arm: computed-torque feedforward (controllers.py) removes the
           servo's 0.2 s delay; the lead shrinks to 0.05 s (chosen on seed-1 trials, results/quest_ct_val)
 
@@ -85,6 +88,15 @@ def settings():
         yield f"slow_circling_{take}_ct_predict", "slow_real", "ct_predict", v, \
             ["--motion", "recorded", "--recording", str(f)] + ct + ["--predict", CT_LEAD]
         yield f"take013_at_{take}_ct_predict", "slow_scaled", "ct_predict", v, RECORDED + ct + ["--predict", CT_LEAD]
+    candidates = {"track": [], "p05": ["--predict", "0.05"], "p05v2": ["--predict", "0.05", "--predict-v2"],
+                  "p10v2": ["--predict", "0.1", "--predict-v2"]}
+    scenes = [(f"handover{take}", v, ["--motion", "recorded", "--recording", str(f)])
+              for take, f, v in takes("h2_natural")]
+    scenes += [("circle", 10, ["--motion", "circle"]), ("jitter", 10, ["--motion", "jitter"]),
+               ("take013", 20, RECORDED)]
+    for scene, v, motion in scenes:
+        for cand, flags in candidates.items():
+            yield f"val_{scene}_{cand}", f"val_{scene}", cand, v, motion + ct + flags + ["--seed", "1"]
     for v in SPEEDS:
         yield f"ct_track{v:g}", "recorded", "ct_track", v, RECORDED + ct
         yield f"ct_predict{v:g}", "recorded", "ct_predict", v, RECORDED + ct + ["--predict", CT_LEAD]

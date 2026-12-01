@@ -185,7 +185,8 @@ MOTION_STYLE = {"circle": "#2a78d6", "sway": "#eb6834", "jitter": "#1baf7a"}  # 
 
 VARIANT_STYLE = {"once": (":", 1.2, "looks once"), "again": ("--", 1.4, "looks again above the cube"),
                  "track": ("-.", 1.8, "tracks the cube"), "predict": ("-", 2.6, "tracks + predicts (v1)"),
-                 "predict2": ((0, (5, 1, 1, 1)), 1.8, "tracks + predicts (v2)")}
+                 "predict2": ((0, (5, 1, 1, 1)), 1.8, "tracks + predicts (v2)"),
+                 "ct_track": ("-", 3.2, "computed torque, tracks")}
 
 
 def plot_dynamic(rows, motions, path, variants=("once",), title=None):
@@ -260,14 +261,16 @@ def plot_dynamic(rows, motions, path, variants=("once",), title=None):
 
 
 PREDICT_STYLE = {"track": ("#8a8984", "tracks only"), "predict": ("#eb6834", "predicts, v1"),
-                 "predict2": ("#2a78d6", "predicts, v2")}
+                 "predict2": ("#2a78d6", "predicts, v2"), "ct_track": ("#1baf7a", "computed torque, tracks only"),
+                 "final": ("#9d7ad6", "computed torque + predicts v2 (0.05 s)")}
 
 
 def plot_prediction(rows, motions, path):
     """Prediction v1 / v2 vs tracking alone: one column per hand motion, success on top, arm lag below."""
     fig, axes = plt.subplots(2, len(motions), figsize=(12, 6.2), sharex=True)
     fig.patch.set_facecolor(SURFACE)
-    fig.suptitle("Prediction: tracking alone vs aiming 0.2 s ahead (100 trials per point)", color=INK,
+    fig.suptitle("Tracking, prediction (0.2 s ahead; 0.05 s with computed torque) and computed torque "
+                 "(100 trials per point)", color=INK,
                  fontsize=12, x=0.01, ha="left")
     speeds = sorted({r["speed_cm_s"] for r in rows if r["speed_cm_s"] > 0})
     for col, motion in enumerate(motions):

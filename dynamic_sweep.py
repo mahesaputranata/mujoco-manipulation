@@ -10,9 +10,17 @@ variants, each compared on the same trials:
             Option B's measured lag and checked on other trials (seed 1), not tuned on these.
     predict2  C1 v2: frame trust set by the gripper's height and a speed dead-band, both from
             measurements on the seed-1 trials
+    ct_track  tracks, with computed-torque feedforward (controllers.py) instead of PD + gravity
+    final   the final set-up: computed torque + prediction v2 with a 0.05 s lead (the arm no longer
+            lags 0.2 s; chosen on seed-1 trials, results/quest/val_*)
 
     python dynamic_sweep.py            # run missing settings (resumable), then summarize and plot
     python dynamic_sweep.py --plot     # only summarize and plot existing results
+    python dynamic_sweep.py --confirm  # the chosen set-up (ct_track) on fresh trials (seed 2)
+
+ct_track was picked as best *after* seeing these results (5 set-ups compared on the same trials),
+so its score here carries some selection luck. --confirm re-runs it alone on new random trials:
+the unbiased number. Results: results/dynamic_confirm/
 
 Results: results/dynamic/<setting>/ (trials.csv, run_info.json), summary.csv, dynamic.png
 """
@@ -26,13 +34,18 @@ import numpy as np
 from eval_place import ROOT, wilson_interval
 
 OUT = ROOT / "results" / "dynamic"
+CONFIRM_OUT = ROOT / "results" / "dynamic_confirm"
+CONFIRM = ("ct_track", 2)  # (variant, seed)
 TRIALS = 100
 MOTIONS = ["circle", "sway", "jitter"]
 SPEEDS = [0.25, 0.5, 1, 2, 5, 10]  # cm/s
 TOLERANCE = 0.95
 VARIANTS = {"once": [], "again": ["--look-again"], "track": ["--track"],
             "predict": ["--track", "--predict", "0.2"],
-            "predict2": ["--track", "--predict", "0.2", "--predict-v2"]}  # variant -> extra eval_place.py flags
+            "predict2": ["--track", "--predict", "0.2", "--predict-v2"],
+            "ct_track": ["--track", "--controller", "computed_torque"],
+            "final": ["--track", "--controller", "computed_torque", "--predict", "0.05", "--predict-v2"]}
+# variant -> extra eval_place.py flags
 
 
 def settings():
@@ -45,20 +58,25 @@ def settings():
                 yield f"{prefix}{motion}{v:g}", variant, motion, float(v)
 
 
-def run_missing(force=False):
+def run_missing(force=False, confirm=False):
+    out, tag = (CONFIRM_OUT, "dynamic_confirm") if confirm else (OUT, "dynamic")
     for name, variant, motion, speed in settings():
-        if (OUT / name / "trials.csv").exists() and not force:
+        if confirm and variant != CONFIRM[0]:
+            continue
+        if (out / name / "trials.csv").exists() and not force:
             continue
         cmd = [sys.executable, "eval_place.py", "--perception", "camera", "--motion", motion, "--speed", str(speed),
-               "--trials", str(TRIALS), "--tag", f"dynamic/{name}", *VARIANTS[variant]]
+               "--trials", str(TRIALS), "--tag", f"{tag}/{name}", *VARIANTS[variant]]
+        if confirm:
+            cmd += ["--seed", str(CONFIRM[1])]
         print("running", name, flush=True)
         subprocess.run(cmd, cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
 
-def summarize():
+def summarize(out=OUT):
     rows = []
     for name, variant, motion, speed in settings():
-        path = OUT / name / "trials.csv"
+        path = out / name / "trials.csv"
         if not path.exists():
             continue
         with open(path) as f:
@@ -74,7 +92,7 @@ def summarize():
                          lag_median=np.median(lag) if len(lag) else np.nan,
                          lag_p90=np.percentile(lag, 90) if len(lag) else np.nan, regrasps=sum(int(t["attempts"]) > 1 for t in trials),
                          regrasp_ok=sum(int(t["attempts"]) > 1 and t["outcome"] == "OK" for t in trials)))
-    with open(OUT / "summary.csv", "w", newline="") as f:
+    with open(out / "summary.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
         for r in rows:
@@ -91,6 +109,8 @@ def print_table(rows):
               f"{r['regrasps']:5d} ({r['regrasp_ok']})")
     print(f"\nFastest speed with success >= {TOLERANCE:.0%} (all slower speeds too):")
     for variant in VARIANTS:
+        if not any(r["variant"] == variant for r in rows):
+            continue
         parts = []
         for motion in MOTIONS:
             pts = sorted((r for r in rows if r["motion"] == motion and r["variant"] == variant),
@@ -108,7 +128,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--plot", action="store_true", help="don't run anything; summarize existing results")
     parser.add_argument("--force", action="store_true", help="re-run settings that already have results")
+    parser.add_argument("--confirm", action="store_true", help="the chosen set-up alone on fresh trials (seed 2)")
     args = parser.parse_args()
+    if args.confirm:
+        run_missing(args.force, confirm=True)
+        rows = summarize(CONFIRM_OUT)
+        ok, n = sum(r["ok"] for r in rows if r["speed_cm_s"] > 0), sum(r["trials"] for r in rows if r["speed_cm_s"] > 0)
+        print_table(rows)
+        print(f"\n{CONFIRM[0]} on fresh trials (seed {CONFIRM[1]}): {ok}/{n} moving-cube trials succeed")
+        return
     if not args.plot:
         run_missing(args.force)
     rows = summarize()
@@ -116,7 +144,7 @@ def main():
     from plot_results import plot_dynamic  # matplotlib is only needed here
     # Main figure: the path from looking once to predicting (v1, the simpler of the two predictors,
     # which ties v2 overall). v1 vs v2: its own figure; 15 overlapping lines in one are unreadable.
-    plot_dynamic(rows, MOTIONS, OUT / "dynamic.png", ["once", "again", "track", "predict"])
+    plot_dynamic(rows, MOTIONS, OUT / "dynamic.png", ["once", "again", "track", "predict", "ct_track"])
     from plot_results import plot_prediction
     plot_prediction(rows, MOTIONS, OUT / "prediction.png")
     print(f"\nsaved {OUT / 'summary.csv'} and {OUT / 'dynamic.png'}")
